@@ -41,8 +41,6 @@ This project was reviewed and extended. Key fixes and additions:
 - `settings.py` now reads secrets/config from environment variables via `python-decouple` (matching the `.env.example` and `requirements.txt` that were already in the project but unused) instead of hardcoding the secret key and DB credentials.
 - Added tests covering the new auth views and the signal/model bug fixes.
 
-
-
 - **Backend**: Django 6.0.6
 - **API**: Django REST Framework 3.17.1
 - **Database**: MariaDB/MySQL
@@ -278,3 +276,21 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 ## Author
 
 Created as a capstone project demonstrating Django best practices, REST API development, and role-based access control.
+
+## Documentation
+
+Generated Sphinx documentation is in the `docs/` folder. To build the HTML documentation:
+
+```bash
+cd docs
+sphinx-build -b html . _build
+```
+
+Then open `docs/_build/index.html` in your browser.
+
+The API reference includes:
+- Models (CustomUser, Publisher, Article, Newsletter)
+- Views (Web interface and REST API ViewSets)
+- Serializers (UserSerializer, ArticleSerializer, etc.)
+- Permissions (IsJournalist, IsEditor, etc.)
+- URLs (Routing configuration)
