@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ publisher.name }} - News Application{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <div class="card mb-4">
+            <div class="card-body">
+                <h1 class="card-title">{{ publisher.name }}</h1>
+                <p class="card-text">{{ publisher.description|linebreaks }}</p>
+                
+                <div class="row mt-4">
+                    <div class="col-md-6">
+                        <h5>Editors</h5>
+                        {% if publisher.editors.all %}
+                            <ul class="list-unstyled">
+                                {% for editor in publisher.editors.all %}
+                                    <li><i class="bi bi-person-badge"></i> {{ editor.username }}</li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <p class="text-muted">No editors assigned.</p>
+                        {% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <h5>Journalists</h5>
+                        {% if publisher.journalists.all %}
+                            <ul class="list-unstyled">
+                                {% for journalist in publisher.journalists.all %}
+                                    <li><i class="bi bi-person"></i> {{ journalist.username }}</li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <p class="text-muted">No journalists assigned.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {% if articles %}
+            <h3>Recent Articles from {{ publisher.name }}</h3>
+            <div class="row">
+                {% for article in articles %}
+                    <div class="col-md-6 mb-3">
+                        <div class="card">
+                            <div class="card-body">
+                                <h6 class="card-title">
+                                    <a href="{% url 'article_detail' article.pk %}" class="text-decoration-none">
+                                        {{ article.title }}
+                                    </a>
+                                </h6>
+                                <p class="card-text small text-muted">
+                                    {{ article.content|truncatewords:20 }}
+                                </p>
+                                <small class="text-muted">
+                                    {{ article.created_at|date:"M d, Y" }}
+                                </small>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title">Statistics</h5>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Total Articles:</span>
+                        <strong>{{ publisher.articles.count }}</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Subscribers:</span>
+                        <strong>{{ publisher.subscribed_readers.count }}</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Created:</span>
+                        <strong>{{ publisher.created_at|date:"M d, Y" }}</strong>
+                    </li>
+                </ul>
+                
+                {% if user.is_authenticated and user.role == 'editor' %}
+                    <div class="mt-3">
+                        <a href="{% url 'publisher_update' publisher.pk %}" class="btn btn-outline-primary w-100 mb-2">
+                            <i class="bi bi-pencil"></i> Edit Publisher
+                        </a>
+                        <a href="{% url 'publisher_delete' publisher.pk %}" class="btn btn-outline-danger w-100">
+                            <i class="bi bi-trash"></i> Delete Publisher
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
