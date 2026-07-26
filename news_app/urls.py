@@ -69,6 +69,21 @@ urlpatterns = [
         views.NewsletterDetailView.as_view(),
         name='newsletter_detail'
     ),
+    path(
+        'newsletters/create/',
+        views.NewsletterCreateView.as_view(),
+        name='newsletter_create'
+    ),
+    path(
+        'newsletters/<int:pk>/update/',
+        views.NewsletterUpdateView.as_view(),
+        name='newsletter_update'
+    ),
+    path(
+        'newsletters/<int:pk>/delete/',
+        views.NewsletterDeleteView.as_view(),
+        name='newsletter_delete'
+    ),
     
     # Publisher management URLs (web interface)
     path(
@@ -95,6 +110,18 @@ urlpatterns = [
         'publishers/<int:pk>/delete/',
         views.PublisherDeleteView.as_view(),
         name='publisher_delete'
+    ),
+    path(
+        'publishers/<int:pk>/subscribe/',
+        views.toggle_publisher_subscription_view,
+        name='toggle_publisher_subscription'
+    ),
+    
+    # Journalist subscription URL
+    path(
+        'journalists/<int:pk>/subscribe/',
+        views.toggle_journalist_subscription_view,
+        name='toggle_journalist_subscription'
     ),
     
     # REST API URLs

@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  # Django Web Application Service
+  web:
+    build: .
+    container_name: news_app_web
+    command: python manage.py runserver 0.0.0.0:8000
+    volumes:
+      - .:/app  # Mount entire project directory for live code changes
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # Override for Docker environment
+      - DB_HOST=host.docker.internal  # Key setting for local database access
+      - DEBUG=True
+    depends_on:
+      - db
+    networks:
+      - app_network
+    stdin_open: true
+    tty: true
+
+  # PostgreSQL Database Service (Optional)
+  # Comment out this section if using a local database instead
+  db:
+    image: postgres:15-alpine
+    container_name: news_app_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: ${DB_NAME:-news_db}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    ports:
+      - "5432:5432"
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  app_network:
+    driver: bridge

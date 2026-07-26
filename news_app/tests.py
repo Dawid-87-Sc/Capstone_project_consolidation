@@ -1034,11 +1034,11 @@ class SignalHandlerTests(TestCase):
         )
         self.reader.subscribed_journalists.add(self.journalist)
     
-    @override_settings(EMAIL_BACKEND='django.core.mail.backends.console.EmailBackend')
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
     def test_article_approval_sends_email(self):
         """Test that article approval triggers email notification."""
         from django.core import mail
-        
+
         # Create article
         article = Article.objects.create(
             title='Test Article',
@@ -1046,10 +1046,10 @@ class SignalHandlerTests(TestCase):
             author=self.journalist,
             approved=False
         )
-        
+
         # Approve article (this should trigger the signal)
         article.approve(self.editor)
-        
+
         # Check that email was sent
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn('New Article Approved', mail.outbox[0].subject)
@@ -1106,7 +1106,7 @@ class SignalHandlerTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
 
     @override_settings(
-        EMAIL_BACKEND='django.core.mail.backends.console.EmailBackend'
+        EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend'
     )
     def test_no_duplicate_notification_on_later_edit(self):
         """

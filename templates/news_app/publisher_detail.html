@@ -93,6 +93,18 @@
                             <i class="bi bi-trash"></i> Delete Publisher
                         </a>
                     </div>
+                {% elif user.is_authenticated and user.role == 'reader' %}
+                    <div class="mt-3">
+                        {% if publisher in user.subscribed_publishers.all %}
+                            <a href="{% url 'toggle_publisher_subscription' publisher.pk %}" class="btn btn-danger w-100">
+                                <i class="bi bi-star-fill"></i> Unsubscribe
+                            </a>
+                        {% else %}
+                            <a href="{% url 'toggle_publisher_subscription' publisher.pk %}" class="btn btn-primary w-100">
+                                <i class="bi bi-star"></i> Subscribe
+                            </a>
+                        {% endif %}
+                    </div>
                 {% endif %}
             </div>
         </div>

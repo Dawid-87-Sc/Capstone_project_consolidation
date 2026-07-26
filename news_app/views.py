@@ -34,13 +34,10 @@ from .serializers import (
     ArticleSerializer, PublisherSerializer, NewsletterSerializer,
     UserSerializer
 )
-from .forms import ReaderSignUpForm
-from .permissions import (
-    IsJournalist, IsEditor, IsEditorOrJournalist, IsOwnerJournalistOrEditor
-)
-from django.shortcuts import render, redirect
-from django.contrib.auth import login
 from .forms import RegistrationForm
+from .permissions import (
+    IsJournalist, IsEditorOrJournalist, IsOwnerJournalistOrEditor
+)
 
 logger = logging.getLogger(__name__)
 
@@ -53,8 +50,7 @@ logger = logging.getLogger(__name__)
 
 
 def register(request):
-    """ Handle user registration with role selection."""
-    
+    """Handle user registration with role selection."""
     if request.method == "POST":
         form = RegistrationForm(request.POST)
         if form.is_valid():
@@ -66,12 +62,13 @@ def register(request):
 
     return render(request, "accounts/register.html", {"form": form})
 
+
 def register_view(request):
     """
     Public self-registration view.
 
-    Users can now sign up as Reader, Editor, or Journalist.
-    Users will be added to the appropriate group based on their selected role.
+    Only Readers can sign up via this form. Editor and Journalist accounts
+    must be created by staff via Django admin.
     """
     if request.user.is_authenticated:
         return redirect('home')
@@ -80,11 +77,11 @@ def register_view(request):
         form = RegistrationForm(request.POST)
         if form.is_valid():
             user = form.save()
-            role = form.cleaned_data['role']
             login(request, user)
             messages.success(
-                request, f'Welcome, {user.username}! Your {role.title()} account '
-                         f'has been created.'
+                request,
+                f'Welcome, {user.username}! Your Reader account '
+                f'has been created.'
             )
             return redirect('home')
     else:
@@ -132,46 +129,46 @@ def logout_view(request):
 def home_view(request):
     """
     Home page view.
-    
+
     Displays approved articles to all users.
     """
     # Get approved articles, ordered by creation date
     articles = Article.objects.filter(
         approved=True
     ).order_by('-created_at')[:10]
-    
+
     # Get recent newsletters
     newsletters = Newsletter.objects.all().order_by('-created_at')[:5]
-    
+
     context = {
         'articles': articles,
         'newsletters': newsletters,
         'page_title': 'News Home',
     }
-    
+
     return render(request, 'news_app/home.html', context)
 
 
 class ArticleListView(ListView):
     """
     List view for articles.
-    
+
     Shows approved articles to all users.
     """
     model = Article
     template_name = 'news_app/article_list.html'
     context_object_name = 'articles'
     paginate_by = 20
-    
+
     def get_queryset(self):
         """
         Get the list of articles.
-        
+
         Returns approved articles for regular users.
         Editors and journalists can see all articles.
         """
         queryset = Article.objects.all().order_by('-created_at')
-        
+
         # Filter by approval status based on user role
         if self.request.user.is_authenticated:
             if self.request.user.role in ['editor', 'journalist']:
@@ -183,7 +180,7 @@ class ArticleListView(ListView):
         else:
             # Anonymous users can only see approved articles
             return queryset.filter(approved=True)
-    
+
     def get_context_data(self, **kwargs):
         """Add additional context data."""
         context = super().get_context_data(**kwargs)
@@ -194,17 +191,17 @@ class ArticleListView(ListView):
 class ArticleDetailView(DetailView):
     """
     Detail view for a single article.
-    
+
     Shows article details to authorized users.
     """
     model = Article
     template_name = 'news_app/article_detail.html'
     context_object_name = 'article'
-    
+
     def get_queryset(self):
         """Filter articles based on user role."""
         queryset = Article.objects.all()
-        
+
         if self.request.user.is_authenticated:
             if self.request.user.role in ['editor', 'journalist']:
                 return queryset
@@ -212,7 +209,7 @@ class ArticleDetailView(DetailView):
                 return queryset.filter(approved=True)
         else:
             return queryset.filter(approved=True)
-    
+
     def get_context_data(self, **kwargs):
         """Add additional context data."""
         context = super().get_context_data(**kwargs)
@@ -232,17 +229,17 @@ class ArticleCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
     template_name = 'news_app/article_form.html'
     fields = ['title', 'content', 'publisher']
     success_url = reverse_lazy('article_list')
-    
+
     def test_func(self):
         """Only allow journalists to create articles."""
         return self.request.user.role == 'journalist'
-    
+
     def form_valid(self, form):
         """Set the author to the current user."""
         form.instance.author = self.request.user
         messages.success(self.request, 'Article created successfully!')
         return super().form_valid(form)
-    
+
     def get_context_data(self, **kwargs):
         """Add additional context data."""
         context = super().get_context_data(**kwargs)
@@ -260,23 +257,23 @@ class ArticleUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
     model = Article
     template_name = 'news_app/article_form.html'
     fields = ['title', 'content', 'publisher']
-    
+
     def test_func(self):
         """Only allow the author or editors to update."""
         article = self.get_object()
         return (self.request.user.role in ['editor', 'journalist'] and
                 (self.request.user == article.author or
                  self.request.user.role == 'editor'))
-    
+
     def form_valid(self, form):
         """Show success message."""
         messages.success(self.request, 'Article updated successfully!')
         return super().form_valid(form)
-    
+
     def get_success_url(self):
         """Redirect to article detail page."""
         return reverse_lazy('article_detail', kwargs={'pk': self.object.pk})
-    
+
     def get_context_data(self, **kwargs):
         """Add additional context data."""
         context = super().get_context_data(**kwargs)
@@ -289,16 +286,19 @@ class ArticleDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
     """
     Delete view for articles.
 
-    Only editors can delete articles.
+    Journalists can delete their own articles. Editors can delete any article.
     """
     model = Article
     template_name = 'news_app/article_confirm_delete.html'
     success_url = reverse_lazy('article_list')
-    
+
     def test_func(self):
-        """Only allow editors to delete articles."""
-        return self.request.user.role == 'editor'
-    
+        """Allow journalists and editors to delete articles."""
+        article = self.get_object()
+        return (self.request.user.role in ['editor', 'journalist'] and
+                (self.request.user == article.author or
+                 self.request.user.role == 'editor'))
+
     def delete(self, request, *args, **kwargs):
         """Show success message after deletion."""
         messages.success(self.request, 'Article deleted successfully!')
@@ -309,7 +309,7 @@ class ArticleDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
 def approve_article_view(request, pk):
     """
     View for editors to approve articles.
-    
+
     Args:
         request: HTTP request
         pk: Primary key of the article to approve
@@ -318,18 +318,84 @@ def approve_article_view(request, pk):
     if request.user.role != 'editor':
         messages.error(request, 'Only editors can approve articles.')
         return redirect('article_list')
-    
+
     # Get the article
     article = get_object_or_404(Article, pk=pk)
-    
+
     # Approve the article
     article.approve(request.user)
-    
+
     messages.success(
         request,
         f'Article "{article.title}" has been approved successfully!'
     )
-    
+
+    return redirect('article_list')
+
+
+@login_required
+def toggle_publisher_subscription_view(request, pk):
+    """
+    Toggle subscription to a publisher.
+
+    Only readers can subscribe to publishers.
+
+    Args:
+        request: HTTP request
+        pk: Primary key of the publisher
+    """
+    if request.user.role != 'reader':
+        messages.error(request, 'Only readers can subscribe to publishers.')
+        return redirect('publisher_list')
+
+    publisher = get_object_or_404(Publisher, pk=pk)
+
+    if publisher in request.user.subscribed_publishers.all():
+        request.user.subscribed_publishers.remove(publisher)
+        messages.success(
+            request,
+            f'You have unsubscribed from {publisher.name}.'
+        )
+    else:
+        request.user.subscribed_publishers.add(publisher)
+        messages.success(
+            request,
+            f'You have subscribed to {publisher.name}!'
+        )
+
+    return redirect('publisher_detail', pk=pk)
+
+
+@login_required
+def toggle_journalist_subscription_view(request, pk):
+    """
+    Toggle subscription to a journalist.
+
+    Only readers can subscribe to journalists.
+
+    Args:
+        request: HTTP request
+        pk: Primary key of the journalist user
+    """
+    if request.user.role != 'reader':
+        messages.error(request, 'Only readers can subscribe to journalists.')
+        return redirect('article_list')
+
+    journalist = get_object_or_404(CustomUser, pk=pk, role='journalist')
+
+    if journalist in request.user.subscribed_journalists.all():
+        request.user.subscribed_journalists.remove(journalist)
+        messages.success(
+            request,
+            f'You have unsubscribed from {journalist.username}.'
+        )
+    else:
+        request.user.subscribed_journalists.add(journalist)
+        messages.success(
+            request,
+            f'You have subscribed to {journalist.username}!'
+        )
+
     return redirect('article_list')
 
 
@@ -342,11 +408,11 @@ class NewsletterListView(ListView):
     template_name = 'news_app/newsletter_list.html'
     context_object_name = 'newsletters'
     paginate_by = 20
-    
+
     def get_queryset(self):
         """Get all newsletters ordered by creation date."""
         return Newsletter.objects.all().order_by('-created_at')
-    
+
     def get_context_data(self, **kwargs):
         """Add additional context data."""
         context = super().get_context_data(**kwargs)
@@ -361,12 +427,104 @@ class NewsletterDetailView(DetailView):
     model = Newsletter
     template_name = 'news_app/newsletter_detail.html'
     context_object_name = 'newsletter'
-    
+
     def get_context_data(self, **kwargs):
         """Add additional context data."""
         context = super().get_context_data(**kwargs)
         context['page_title'] = self.object.title
         return context
+
+
+class NewsletterCreateView(
+    LoginRequiredMixin, UserPassesTestMixin, CreateView
+):
+    """
+    Create view for newsletters.
+
+    Only journalists can create newsletters.
+    """
+    model = Newsletter
+    template_name = 'news_app/newsletter_form.html'
+    fields = ['title', 'description', 'articles']
+    success_url = reverse_lazy('newsletter_list')
+
+    def test_func(self):
+        """Only allow journalists to create newsletters."""
+        return self.request.user.role == 'journalist'
+
+    def form_valid(self, form):
+        """Set the author to the current user."""
+        form.instance.author = self.request.user
+        messages.success(self.request, 'Newsletter created successfully!')
+        return super().form_valid(form)
+
+    def get_context_data(self, **kwargs):
+        """Add additional context data."""
+        context = super().get_context_data(**kwargs)
+        context['page_title'] = 'Create Newsletter'
+        context['form_action'] = 'Create'
+        return context
+
+
+class NewsletterUpdateView(
+    LoginRequiredMixin, UserPassesTestMixin, UpdateView
+):
+    """
+    Update view for newsletters.
+
+    Only the author (journalist) or editors can update newsletters.
+    """
+    model = Newsletter
+    template_name = 'news_app/newsletter_form.html'
+    fields = ['title', 'description', 'articles']
+
+    def test_func(self):
+        """Only allow the author or editors to update."""
+        newsletter = self.get_object()
+        return (self.request.user.role in ['editor', 'journalist'] and
+                (self.request.user == newsletter.author or
+                 self.request.user.role == 'editor'))
+
+    def form_valid(self, form):
+        """Show success message."""
+        messages.success(self.request, 'Newsletter updated successfully!')
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        """Redirect to newsletter detail page."""
+        return reverse_lazy('newsletter_detail', kwargs={'pk': self.object.pk})
+
+    def get_context_data(self, **kwargs):
+        """Add additional context data."""
+        context = super().get_context_data(**kwargs)
+        context['page_title'] = 'Edit Newsletter'
+        context['form_action'] = 'Update'
+        return context
+
+
+class NewsletterDeleteView(
+    LoginRequiredMixin, UserPassesTestMixin, DeleteView
+):
+    """
+    Delete view for newsletters.
+
+    Only journalists (author) and editors can delete newsletters.
+    """
+    model = Newsletter
+    template_name = 'news_app/newsletter_confirm_delete.html'
+    success_url = reverse_lazy('newsletter_list')
+
+    def test_func(self):
+        """Allow journalists and editors to delete."""
+        newsletter = self.get_object()
+        return (self.request.user.role in ['editor', 'journalist'] and
+                (self.request.user == newsletter.author or
+                 self.request.user.role == 'editor'))
+
+    def delete(self, request, *args, **kwargs):
+        """Show success message after deletion."""
+        messages.success(self.request, 'Newsletter deleted successfully!')
+        return super().delete(request, *args, **kwargs)
 
 
 # ============================================================================
@@ -377,7 +535,7 @@ class NewsletterDetailView(DetailView):
 class PublisherListView(LoginRequiredMixin, ListView):
     """
     List view for publishers.
-    
+
     Shows all publishers that readers can subscribe to.
     """
     model = Publisher
@@ -417,7 +575,7 @@ class PublisherDetailView(LoginRequiredMixin, DetailView):
 class PublisherCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
     """
     Create view for publishers.
-    
+
     Only editors can create publishers.
     """
     model = Publisher
@@ -445,7 +603,7 @@ class PublisherCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
 class PublisherUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
     """
     Update view for publishers.
-    
+
     Only editors can update publishers.
     """
     model = Publisher
@@ -476,7 +634,7 @@ class PublisherUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
 class PublisherDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
     """
     Delete view for publishers.
-    
+
     Only editors can delete publishers.
     """
     model = Publisher
@@ -501,56 +659,40 @@ class PublisherDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
 class ArticleViewSet(viewsets.ModelViewSet):
     """
     ViewSet for Article model.
-    
+
     Provides CRUD operations for articles with role-based access control.
     """
     queryset = Article.objects.all()
     serializer_class = ArticleSerializer
     permission_classes = [IsAuthenticated]
-    
+
     def get_queryset(self):
         """
-        Filter articles based on user role and subscriptions.
-        
+        Filter articles based on user role.
+
         Returns:
             QuerySet: Filtered articles based on user role
         """
         user = self.request.user
-        
+
         # Base queryset
-        queryset = Article.objects.all().order_by(
-            '-created_at'
-        )
-        
+        queryset = Article.objects.all().order_by('-created_at')
+
         # Editors and journalists can see all articles
         if user.role in ['editor', 'journalist']:
             return queryset
-        
+
         # Readers can only see approved articles
         if user.role == 'reader':
-            # Get articles from subscribed publishers
-            subscribed_publisher_articles = queryset.filter(
-                publisher__in=user.subscribed_publishers.all(),
-                approved=True
-            )
-            
-            # Get articles from subscribed journalists
-            subscribed_journalist_articles = queryset.filter(
-                author__in=user.subscribed_journalists.all(),
-                approved=True
-            )
-            
-            # Combine and return unique articles
-            return (subscribed_publisher_articles |
-                    subscribed_journalist_articles).distinct()
-        
+            return queryset.filter(approved=True)
+
         # Default: return only approved articles
         return queryset.filter(approved=True)
-    
+
     def perform_create(self, serializer):
         """
         Create a new article.
-        
+
         Only journalists can create articles.
         Sets the author to the current user.
         """
@@ -560,7 +702,7 @@ class ArticleViewSet(viewsets.ModelViewSet):
             )
 
         serializer.save(author=self.request.user)
-    
+
     def get_permissions(self):
         """
         Get permissions based on action.
@@ -600,12 +742,12 @@ class ArticleViewSet(viewsets.ModelViewSet):
                 )
 
         super().check_object_permissions(request, obj)
-    
+
     @action(detail=False, methods=['get'])
     def subscribed(self, request):
         """
         Get articles from subscribed publishers and journalists.
-        
+
         Returns:
             Response: List of subscribed articles
         """
@@ -615,23 +757,23 @@ class ArticleViewSet(viewsets.ModelViewSet):
             raise PermissionDenied(
                 "Only readers can view subscribed articles."
             )
-        
+
         # Get articles from subscribed publishers
         publisher_articles = Article.objects.filter(
             publisher__in=user.subscribed_publishers.all(),
             approved=True
         )
-        
+
         # Get articles from subscribed journalists
         journalist_articles = Article.objects.filter(
             author__in=user.subscribed_journalists.all(),
             approved=True
         )
-        
+
         # Combine and serialize
         articles = (publisher_articles |
                     journalist_articles).distinct().order_by('-created_at')
-        
+
         serializer = self.get_serializer(articles, many=True)
         return Response(serializer.data)
 
@@ -639,13 +781,13 @@ class ArticleViewSet(viewsets.ModelViewSet):
 class PublisherViewSet(viewsets.ReadOnlyModelViewSet):
     """
     ViewSet for Publisher model.
-    
+
     Provides read-only access to publishers.
     """
     queryset = Publisher.objects.all()
     serializer_class = PublisherSerializer
     permission_classes = [IsAuthenticated]
-    
+
     def get_queryset(self):
         """Get all publishers."""
         return Publisher.objects.all().order_by('name')
@@ -654,33 +796,33 @@ class PublisherViewSet(viewsets.ReadOnlyModelViewSet):
 class NewsletterViewSet(viewsets.ModelViewSet):
     """
     ViewSet for Newsletter model.
-    
+
     Provides CRUD operations for newsletters with role-based access control.
     """
     queryset = Newsletter.objects.all()
     serializer_class = NewsletterSerializer
     permission_classes = [IsAuthenticated]
-    
+
     def get_queryset(self):
         """
         Filter newsletters based on user role.
-        
+
         Returns:
             QuerySet: Filtered newsletters
         """
         user = self.request.user
-        
+
         # Editors and journalists can see all newsletters
         if user.role in ['editor', 'journalist']:
             return Newsletter.objects.all().order_by('-created_at')
-        
+
         # Readers can see all newsletters (they're curated content)
         return Newsletter.objects.all().order_by('-created_at')
-    
+
     def perform_create(self, serializer):
         """
         Create a new newsletter.
-        
+
         Only journalists can create newsletters.
         """
         if self.request.user.role != 'journalist':
@@ -689,7 +831,7 @@ class NewsletterViewSet(viewsets.ModelViewSet):
             )
 
         serializer.save(author=self.request.user)
-    
+
     def get_permissions(self):
         """
         Get permissions based on action.
@@ -710,29 +852,27 @@ class NewsletterViewSet(viewsets.ModelViewSet):
 class UserViewSet(viewsets.ModelViewSet):
     """
     ViewSet for CustomUser model.
-    
+
     Provides limited access to user information.
     """
     queryset = CustomUser.objects.all()
     serializer_class = UserSerializer
     permission_classes = [IsAuthenticated]
-    
+
     def get_queryset(self):
         """
         Filter users based on role.
-        
+
         Returns:
             QuerySet: Filtered users
         """
         user = self.request.user
-        
+
         # Editors and journalists can see all users
         if user.role in ['editor', 'journalist']:
             return CustomUser.objects.all().order_by('username')
 
         # Readers can only see journalists (who they might subscribe to).
-        # NOTE: 'publisher' is not a user role - Publisher is a separate
-        # model (see PublisherViewSet) - so it was never a valid filter.
         return CustomUser.objects.filter(
             role='journalist'
         ).order_by('username')
@@ -743,13 +883,13 @@ class UserViewSet(viewsets.ModelViewSet):
 def approve_article_api(request, pk):
     """
     API endpoint for approving articles.
-    
+
     Only editors can approve articles.
-    
+
     Args:
         request: HTTP request
         pk: Primary key of the article to approve
-    
+
     Returns:
         Response: API response with updated article data
     """
@@ -759,7 +899,7 @@ def approve_article_api(request, pk):
             {'error': 'Only editors can approve articles.'},
             status=status.HTTP_403_FORBIDDEN
         )
-    
+
     # Get the article
     try:
         article = Article.objects.get(pk=pk)
@@ -768,23 +908,21 @@ def approve_article_api(request, pk):
             {'error': 'Article not found.'},
             status=status.HTTP_404_NOT_FOUND
         )
-    
+
     # Approve the article
     article.approve(request.user)
-    
+
     # Serialize and return the updated article
     serializer = ArticleSerializer(article)
-    
+
     return Response({
-        'message': (
-            f'Article "{article.title}" approved '
-            f'successfully.'
-        ),
+        'message': f'Article approved successfully! "{article.title}"',
         'article': serializer.data
     }, status=status.HTTP_200_OK)
 
 
 @api_view(['POST'])
+@permission_classes([])
 def approved_webhook(request):
     """
     Webhook endpoint for logging approved articles.
@@ -822,21 +960,21 @@ def approved_webhook(request):
 class ObtainAuthTokenView(ObtainAuthToken):
     """
     Custom token authentication view.
-    
+
     Extends DRF's ObtainAuthToken to provide additional user information.
     """
-    
+
     def post(self, request, *args, **kwargs):
         """
         Get or create authentication token.
-        
+
         Returns:
             Response: Token and user information
         """
         response = super().post(request, *args, **kwargs)
         token = Token.objects.get(key=response.data['token'])
         user = token.user
-        
+
         return Response({
             'token': token.key,
             'user': {

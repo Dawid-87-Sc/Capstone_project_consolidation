@@ -51,67 +51,163 @@ This project was reviewed and extended. Key fixes and additions:
 
 ## Installation
 
+### Table of Contents
+- [Prerequisites](#prerequisites)
+- [Manual Setup (Virtual Environment)](#manual-setup-virtual-environment)
+- [Docker Setup](#docker-setup)
+- [Environment Configuration](#environment-configuration)
+
 ### Prerequisites
 - Python 3.8+
-- MariaDB/MySQL
-- Virtual environment (recommended)
+- Docker (for containerized setup)
 
-### Setup Instructions
+### Manual Setup (Virtual Environment)
 
-1. **Clone the repository**
-   ```bash
-   git clone <repository-url>
-   cd "Capstone news aplication"
-   ```
+This is the recommended approach for local development.
 
-2. **Create virtual environment**
-   ```bash
-   python -m venv venv
-   venv\Scripts\activate  # On Windows
-   # source venv/bin/activate  # On Linux/Mac
-   ```
+#### Step 1: Clone the Repository
+```bash
+git clone <repository-url>
+cd news-application
+```
 
-3. **Install dependencies**
-   ```bash
-   pip install -r requirements.txt
-   ```
+#### Step 2: Create Virtual Environment
+```bash
+# On Windows
+python -m venv venv
+venv\Scripts\activate
 
-4. **Configure database**
-   - Create a MariaDB database named `news_db`
-   - Update database credentials in `news_project/settings.py` if needed
+# On macOS/Linux
+python3 -m venv venv
+source venv/bin/activate
+```
 
-5. **Run migrations**
-   ```bash
-   python manage.py makemigrations
-   python manage.py migrate
-   ```
+#### Step 3: Install Dependencies
+```bash
+pip install -r requirements.txt
+```
 
-6. **Create superuser**
-   ```bash
-   python manage.py createsuperuser
-   ```
+#### Step 4: Configure Environment Variables
+```bash
+# Copy the example environment file
+cp .env.example .env
 
-7. **Create user groups**
-   ```bash
-   python manage.py shell
-   ```
-   ```python
-   from django.contrib.auth.models import Group
-   Group.objects.get_or_create(name='Reader')
-   Group.objects.get_or_create(name='Editor')
-   Group.objects.get_or_create(name='Journalist')
-   exit()
-   ```
+# Edit .env with your settings
+# Default settings work for local development with SQLite
+```
 
-8. **Run the development server**
-   ```bash
-   python manage.py runserver
-   ```
+#### Step 5: Run Migrations
+```bash
+python manage.py migrate
+```
 
-9. **Access the application**
-   - Web interface: http://localhost:8000
-   - Admin panel: http://localhost:8000/admin
-   - API: http://localhost:8000/api/
+#### Step 6: Create Superuser (Optional)
+```bash
+python manage.py createsuperuser
+```
+
+#### Step 7: Run Development Server
+```bash
+python manage.py runserver
+```
+
+Visit `http://localhost:8000` in your browser.
+
+---
+
+### Docker Setup
+
+Docker allows you to run the application in an isolated container environment without installing Python or dependencies on your system.
+
+#### Prerequisites
+- Docker (https://www.docker.com/products/docker-desktop)
+- Docker Compose
+
+#### Step 1: Clone the Repository
+```bash
+git clone <repository-url>
+cd news-application
+```
+
+#### Step 2: Configure Environment Variables for Docker
+```bash
+# Copy the example environment file
+cp .env.example .env
+
+# **IMPORTANT**: Update .env for Docker
+# Change DATABASE HOST from "localhost" to "host.docker.internal"
+# This allows the container to reach your local database
+```
+
+#### Step 3: Build and Run with Docker Compose
+```bash
+# Build the Docker image
+docker-compose build
+
+# Run the application
+docker-compose up
+
+# Run in background (optional)
+docker-compose up -d
+```
+
+#### Step 4: Run Migrations (if using Docker)
+```bash
+docker-compose run web python manage.py migrate
+```
+
+#### Step 5: Access the Application
+Visit `http://localhost:8000` in your browser.
+
+**Note:** The `docker-compose.yml` includes PostgreSQL by default. If you prefer to use SQLite:
+1. Comment out the `db` service in `docker-compose.yml`
+2. Remove `depends_on: - db` from the `web` service
+3. Change `DB_ENGINE` to `django.db.backends.sqlite3` in `.env`
+
+To stop Docker services:
+```bash
+docker-compose down
+```
+
+---
+
+### Environment Configuration
+
+Create a `.env` file in the root directory with the following variables:
+
+**For Manual Setup (SQLite - Default)**
+```
+DEBUG=True
+SECRET_KEY=your-secret-key-here
+DB_ENGINE=django.db.backends.sqlite3
+DB_NAME=db.sqlite3
+DB_HOST=localhost
+DB_PORT=5432
+ALLOWED_HOSTS=localhost,127.0.0.1
+```
+
+**For Docker Setup with PostgreSQL**
+```
+DEBUG=True
+SECRET_KEY=your-secret-key-here
+DB_ENGINE=django.db.backends.postgresql
+DB_NAME=news_db
+DB_USER=postgres
+DB_PASSWORD=postgres
+DB_HOST=host.docker.internal    # Key change for Docker
+DB_PORT=5432
+ALLOWED_HOSTS=localhost,127.0.0.1
+```
+
+For MariaDB/MySQL, update accordingly:
+```
+DB_ENGINE=django.db.backends.mysql
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=your_password
+DB_NAME=news_db
+```
 
 ## API Endpoints
 
@@ -159,20 +255,31 @@ python manage.py test -v 2
 ## Project Structure
 
 ```
-Capstone news aplication/
-├── news_project/
-│   ├── settings.py
-│   ├── urls.py
-│   └── wsgi.py
-├── news_app/
-│   ├── models.py
-│   ├── views.py
-│   ├── serializers.py
-│   ├── urls.py
-│   ├── signals.py
-│   ├── tests.py
-│   └── admin.py
-├── templates/
+news-application/
+├── README.md                 # This file - comprehensive setup guide
+├── manage.py                 # Django management script
+├── requirements.txt          # Python dependencies
+├── .env.example              # Environment variables template
+├── .gitignore                # Git ignore rules
+├── Dockerfile                # Docker configuration
+├── docker-compose.yml        # Docker Compose setup
+│
+├── news_app/                 # Main application code
+│   ├── models.py            # Database models
+│   ├── views.py             # View logic
+│   ├── serializers.py       # DRF serializers
+│   ├── urls.py              # URL routing
+│   ├── signals.py           # Signal handlers
+│   ├── tests.py             # Unit tests
+│   └── admin.py             # Admin configuration
+│
+├── news_project/             # Project configuration
+│   ├── settings.py          # Django settings (reads from .env)
+│   ├── urls.py              # Main URL configuration
+│   ├── asgi.py              # ASGI configuration
+│   └── wsgi.py              # WSGI configuration
+│
+├── templates/                # HTML templates
 │   ├── base.html
 │   ├── news_app/
 │   │   ├── home.html
@@ -184,7 +291,8 @@ Capstone news aplication/
 │   │   └── newsletter_detail.html
 │   └── emails/
 │       └── article_approved.html
-└── manage.py
+│
+└── docs/                     # Generated documentation (Sphinx)
 ```
 
 ## Database Schema
